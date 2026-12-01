@@ -17,6 +17,7 @@ from kiro_crew.auth.service import (
     KasLoginService,
     LoopbackUnavailableError,
     MissingStartUrlError,
+    ProfileChoiceUnavailable,
     SignedOutDuringLoginError,
     UnknownIdentityError,
     UnknownLoginError,
@@ -282,6 +283,47 @@ async def api_kas_login_begin_device(request: web.Request) -> web.Response:
             status=502,
         )
     await _audit(request, "kas_login_begin_device", "success")
+    return web.json_response(result)
+
+
+async def api_kas_login_begin_profile_choice(request: web.Request) -> web.Response:
+    """POST /api/kas-login/profiles — offer the stored company sign-in its Kiro profiles again.
+
+    Answers the poll's ``choose_profile`` body plus the ``login_id`` whose poll takes
+    the pick (``profile_arn``) and whose cancel drops it. No device code is issued
+    and nothing is stored here. A coded 409 says why no choice is offered.
+    """
+    denied = await _require_owner(request, "kas_login_begin_profile_choice")
+    if denied is not None:
+        return denied
+    service = _service(request)
+    if service is None:
+        return _unavailable()
+    try:
+        result = await service.begin_profile_choice()
+    except ProfileChoiceUnavailable as err:
+        return web.json_response({"error": str(err), "code": err.code}, status=409)
+    except SignedOutDuringLoginError:
+        return web.json_response(
+            {
+                "error": "Signed out while the profiles were being listed.",
+                "code": "signed_out_during_login",
+            },
+            status=409,
+        )
+    except TokenStoreError as err:
+        await _audit(request, "kas_login_begin_profile_choice", "failed", error=str(err))
+        return web.json_response(
+            {"error": "Could not read the stored sign-in.", "code": "token_store_failed"},
+            status=500,
+        )
+    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        await _audit(request, "kas_login_begin_profile_choice", "failed", error=str(err))
+        return web.json_response(
+            {"error": "Kiro auth service is unreachable.", "code": "auth_service_unreachable"},
+            status=502,
+        )
+    await _audit(request, "kas_login_begin_profile_choice", "success")
     return web.json_response(result)
 
 

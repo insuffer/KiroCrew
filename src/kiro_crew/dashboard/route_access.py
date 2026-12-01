@@ -343,4 +343,7 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("DELETE", "/api/gateway/live-target/removal-lease"): RouteAccess(
         "gateway.live_target.removal_lease.release", UNSTABLE
     ),
+    # Owner dashboard only (handlers/kas_login.py). Lists the stored company sign-in's
+    # Kiro profiles and registers a login that waits for a pick; stores nothing itself.
+    ("POST", "/api/kas-login/profiles"): RouteAccess("kas_login.begin_profile_choice", UNSTABLE),
 }
