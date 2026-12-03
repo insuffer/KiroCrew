@@ -587,7 +587,67 @@ the process serving HTTP and the websocket would starve the event loop.
 For V2, `VectorMemoryStore.apply_consolidation` is the publication boundary.
 The original transcript snapshot determines a stable source span; the caller
 revalidates it after extraction. One immediate SQLite transaction publishes facts,
-correction proposals, episodes, lessons, history revisions, FTS and its receipt.
+correction proposals, episodes, lessons, history revisions, FTS, each written
+record's span position and its receipt.
+
+#### Opening a memory's source turns
+
+The span position (`memory_record_position.py`, table `memory_record_positions`,
+created on first write) is one row per record: the session key, the `ts` and
+`meta.mid` (where present) of the span's first and last rows, and when the row
+was stored (`recorded_at`). It holds no row index, because a
+size rotation renumbers rows; `ts` survives rotation and archiving. A later span
+that writes the same record moves its row. The model-authored `source_ref` quote
+stays in `memory_record_meta` and never replaces the span link. Memories written
+before the table existed, and all V1 memories, have no position.
+
+The position write runs in a savepoint of the consolidation transaction
+(`record_in_transaction`). When SQLite refuses it, for instance because a store
+carries a position table of another shape, only the savepoint is rolled back and
+a WARNING with the record count is logged: the span's records and receipt still
+commit, and those records open to "no position". A lost position is acceptable;
+a lost consolidation is not.
+
+`memory_recall` `open` (`memory_recall_open.py`, behind `/api/memory/recall`, so
+the route's caller auth, temporary and read-block refusals, shared-user refusal and
+session-derived store all apply first) returns the live, eligible record, its
+quote, and the turns around its span: two recall-role turns of context on each
+side, at most 20 turns, each cut to 600 characters, a longer span keeping its
+first and last turns with the gap counted (a cut turn is 600 characters with its
+ellipsis). The route redacts the whole answer and only then cuts each turn (`memory_recall_open_route.redacted_and_bounded`), so a
+credential the cut would split is removed first. A Bot's worker sessions carry the
+Bot's member and store in their own execution record, so their memories are the
+Bot's and their sessions are sources it may open. Turns are shown only when the
+SOURCE session still has a live transcript, is persistent (checked on the
+metadata line and again by `derive_messages_chained_full_with_keys` under the
+lock), is in the caller's workspace bucket, has an execution record naming the
+caller's store, and still holds the span's first and last rows. Otherwise the
+answer is the record and quote with one notice. A source the caller may not read
+gets "The original conversation is no longer available", whatever the reason, so
+the notice tells nothing about a session the caller cannot see: a deleted or
+trashed session (archive segments left by a delete are never read for it), a
+temporary or incognito source, another Bot's or another workspace's session. A
+source the caller may read whose span is gone (regenerate, rewind and fork drops
+are not in the corpus) gets `NOTICE_SPAN_REWRITTEN`, which says the turns were
+rewritten and that the memory shown is what was kept. The transcript read joins
+every file of the source's tab and serves a file's archive when its live file is
+gone, so the four source checks are made for every file the read returned, after
+the read: a session deleted meanwhile, or a chain member of another store or
+workspace, shows no turns. A fact, lesson or experience edited outside a pass (its
+`updated_at` is later than the position's `recorded_at`) shows no turns either,
+with `NOTICE_CHANGED_SINCE`: the stored span belongs to the value it replaced.
+If a provider replaces or adds to the session's Crew memory, `open` returns HTTP 409
+(`memory_mode_not_supported`). Otherwise a `markdown:` id returns only a notice
+pointing to the notebook snippet in the recall reply. The route does not read the path.
+No line of an `open` reply repeats the id the caller sent: a found memory is
+shown under the stored row's own id, and an id that finds nothing is not shown.
+The MCP side frames the memory and its quote as the memory block is framed, and
+the turns as a conversation excerpt; only a line it writes starts at the margin
+(every later line of a text is indented), so text holding a frame's closing line
+cannot close it, and a reply cut at 16,000 characters still closes the frame the
+cut fell in. A V1 (global) memory answers with its record and quote and
+the line that nearby turns are shown only for a Bot's own memory, never turns: a
+V1 store is filled from every workspace's unowned sessions.
 Storage failure rolls back the whole pass, but a fact whose model-authored
 metadata fails validation affects only that fact
 (`memory_record_metadata.normalize_extracted_metadata`).
