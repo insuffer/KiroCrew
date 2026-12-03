@@ -187,11 +187,15 @@ FORBIDDEN_BEFORE_THE_LIST = (
 #: its glob reading of a program name into the sibling ``security.shell_normalizer_globs``
 #: and its nested-shell option run into ``security.shell_normalizer_options``, and imports
 #: them back; the module count rose by those two files and nothing new loads.
+#: Raised by 1 for each server: the git/tar floor asks the new owner
+#: ``security.argv_floor_git_tar_local_forms`` whether a typed line is made wholly of a few
+#: fixed local forms, and the facade imports it with the rest of its owners; the module
+#: count rose by that one file, which imports only ``re``.
 PACKAGE_MODULE_CEILING = {
-    "mcp-core": 519,
-    "mcp-cron": 383,
-    "mcp-guide": 377,
-    "mcp-mate": 380,
+    "mcp-core": 520,
+    "mcp-cron": 384,
+    "mcp-guide": 378,
+    "mcp-mate": 381,
 }
 
 #: The modules that read the two live values in the spawn tools' descriptions. They are
