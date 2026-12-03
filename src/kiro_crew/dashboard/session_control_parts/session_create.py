@@ -40,6 +40,7 @@ from kiro_crew.dashboard.chat_utils import (
     slot_history_key,
 )
 from kiro_crew.dashboard.create_rate_limit import SESSION_CREATE, allow_create, has_create_budget
+from kiro_crew.dashboard.session_control_parts import session_create_guards as create_guards
 from kiro_crew.dashboard.session_control_parts.caller_access import (
     UNATTENDED_SLOT_PREFIXES,
     SessionControlError,
@@ -734,6 +735,7 @@ async def create_session(
     from kiro_crew.mate_worker import crewmate_worker_backend, worker_kit_backend_refusal
 
     backend_stored = backend_to_stored(backend) if backend is not None else ""
+    _worker_member = (getattr(caller_execution, "member_id", None) or "") if own_worker else ""
     crew = crew_for_member_id(cfg, getattr(caller_execution, "member_id", None) or "")
     try:
         if backend is not None:
@@ -849,6 +851,11 @@ async def create_session(
         raise SessionControlError(
             "selected execution context is unavailable", code="memory_unavailable"
         ) from None
+    # Refused when the backend runs the agent the chat really runs without guards of
+    # its own file and nothing configures it; else the line to say once it exists.
+    guard_line = await create_guards.judge_create_backend(
+        caller_session_key, bindings.kiro_agent, project_dir, child_backend, cfg, _worker_member
+    )
     if bot_member(child_execution):
         await count_restored_workers(state)
     listed = await trigger_skills_for_child(
@@ -1635,6 +1642,7 @@ async def create_session(
     # import is what binds the eager-spawn module's names (``chat_turn.compose``).
     from kiro_crew.dashboard.chat_runner import schedule_eager_spawn
 
+    await create_guards.say_create_line(guard_line, caller_session_key, state, slot)
     schedule_eager_spawn(state, slot)
     lineage_recorded = await _record_spawn(caller_key, slot)
     _audit(

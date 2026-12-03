@@ -473,6 +473,11 @@ async def _run_inner_impl(
     )
 
     _session.capture_cleanup_identity(self, info, session_key, client, is_cc=is_cc)
+    # The backend that really runs the session, judged before the first prompt; a
+    # refusal fails the run, whose teardown closes the session captured above.
+    from kiro_crew.subagent_backend_guards import check_started
+
+    await check_started(self, info, session_key, agent, client)
 
     # Both arms above land here with a live session, so this is the one place
     # that can say what its MCP servers reported — before the run spends its
