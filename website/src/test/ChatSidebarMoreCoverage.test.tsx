@@ -976,7 +976,9 @@ describe('ChatSidebar — surfaces that exist only during a drag', () => {
     await waitFor(() => expect(screen.getAllByText('Loose work').length).toBeGreaterThan(1))
     const ghosts = screen.getAllByText('Loose work').filter(el => !el.closest('.sidebar-inner'))
     expect(ghosts).toHaveLength(1)
-    expect(ghosts[0].parentElement).toBe(document.body)
+    // The label sits in the ghost's wrapper, which also carries the drag-to-pin
+    // badge, and that wrapper is what the portal mounts on the body.
+    expect(ghosts[0].closest('[data-testid="session-drag-ghost"]')?.parentElement).toBe(document.body)
   })
 
   // ── Ghost placement ──────────────────────────────────────────────────────
