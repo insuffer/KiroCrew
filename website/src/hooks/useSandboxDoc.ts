@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
+import type { SandboxDocMcpAppPolicy } from '../api/client/artifacts'
 
 /** How long a mint may stay pending before the pending flag is released.
  *
@@ -38,7 +39,7 @@ const MINT_PENDING_CEILING_MS = 15_000
  *   changed — the accessible name of the control the user just pressed must
  *   not change mid-flight. `pending` is what acknowledges the click.
  */
-export function useSandboxDoc(srcdoc: string | null | undefined): {
+export function useSandboxDoc(srcdoc: string | null | undefined, mcpApp?: SandboxDocMcpAppPolicy): {
   /** The minted document URL, or null before the first one lands. */
   url: string | null
   /** The last mint attempt failed. `url` may still hold a working document. */
@@ -61,6 +62,8 @@ export function useSandboxDoc(srcdoc: string | null | undefined): {
   const [pending, setPending] = useState(false)
   const [stalled, setStalled] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  // A stable key, so a caller passing a fresh object each render mints once.
+  const appKey = mcpApp ? JSON.stringify([mcpApp.connect, mcpApp.base_uri]) : ''
 
   useEffect(() => {
     if (!srcdoc) {
@@ -82,8 +85,9 @@ export function useSandboxDoc(srcdoc: string | null | undefined): {
       setPending(false)
       setStalled(true)
     }, MINT_PENDING_CEILING_MS)
-    api
-      .sandboxDocUrl(srcdoc)
+    const policy = appKey ? (JSON.parse(appKey) as [string[], string[]]) : null
+    const mint = policy ? api.sandboxDocUrl(srcdoc, { connect: policy[0], base_uri: policy[1] }) : api.sandboxDocUrl(srcdoc)
+    mint
       .then((r) => {
         if (!alive) return
         clearTimeout(ceiling)
@@ -103,7 +107,7 @@ export function useSandboxDoc(srcdoc: string | null | undefined): {
       alive = false
       clearTimeout(ceiling)
     }
-  }, [srcdoc, attempt])
+  }, [srcdoc, appKey, attempt])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   return { url, failed, pending, stalled, retry }

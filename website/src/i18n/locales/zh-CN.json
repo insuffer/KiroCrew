@@ -6021,7 +6021,12 @@
       "loading_pane": "正在加载窗格…",
       "pane_failed_to_load": "窗格加载失败",
       "pane_needs_loopback_origin": "此窗格需要本地仪表板地址",
-      "pane_needs_loopback_origin_how": "远程团队窗格仅在仪表板于 localhost 打开时才能嵌入。请在该地址打开仪表板以使用此窗格。",
+      "pane_needs_loopback_origin_how": "要在这里打开窗格，请在此仪表板的配置中开启 Remote Pane Relay（{{setting}}），或在这台机器上打开仪表板。",
+      "relay_pane_expired": "中继连接已过期",
+      "relay_pane_expired_how": "通过中继打开的窗格每小时重新连接一次。重新连接会重新加载此窗格，尚未发送的文字会丢失。",
+      "relay_pane_reconnect": "重新连接",
+      "relay_pane_retry": "重试",
+      "relay_pane_unavailable": "此仪表板无法通过中继打开这个团队的窗格。",
       "pane_port_unreachable": "此浏览器无法访问端口 {{port}}。最可能的原因是浏览器和网关在不同的机器上：请同时转发该端口（{{command}}），或在网关主机上打开仪表板。如果是同一台机器，可能是团队的仪表板正在重启，请重试。",
       "retry": "重试",
       "the_tunnel_looks_connected_but_the_remote_dashbo": "隧道看起来已连接，但该 Crew 的仪表板始终未加载。它可能正在重启 — 请重试，或切换上方的标签页。",
@@ -6717,7 +6722,9 @@
       "expand": "展开",
       "expand_app": "展开应用",
       "full_screen": "全屏",
-      "open_app_full_screen": "全屏打开应用"
+      "open_app_full_screen": "全屏打开应用",
+      "relay_load_failed": "此应用无法通过中继加载。",
+      "relay_load_retry": "重试"
     },
     "mcpBrowserModal": {
       "retry": "重试",

@@ -6373,7 +6373,12 @@
       "loading_pane": "Caricamento del riquadro…",
       "pane_failed_to_load": "Caricamento del pannello non riuscito",
       "pane_needs_loopback_origin": "Questo riquadro richiede un indirizzo locale della dashboard",
-      "pane_needs_loopback_origin_how": "I riquadri delle crew remote si incorporano solo quando la dashboard è aperta su localhost. Apri la dashboard lì per usare questo riquadro.",
+      "pane_needs_loopback_origin_how": "Attiva Remote Pane Relay ({{setting}}) nella configurazione di questa dashboard per aprire qui il riquadro, oppure apri la dashboard su questo computer.",
+      "relay_pane_expired": "Connessione di inoltro scaduta",
+      "relay_pane_expired_how": "I riquadri aperti tramite l'inoltro si riconnettono ogni ora. Riconnettersi ricarica questo riquadro e il testo non inviato va perso.",
+      "relay_pane_reconnect": "Riconnetti",
+      "relay_pane_retry": "Riprova",
+      "relay_pane_unavailable": "Questa dashboard non è riuscita ad aprire il riquadro della crew tramite l'inoltro.",
       "pane_port_unreachable": "Questo browser non raggiunge la porta {{port}}. Molto probabilmente browser e gateway sono su macchine diverse: inoltra anche quella porta ({{command}}) oppure apri la dashboard sull'host del gateway. Se è la stessa macchina, la dashboard della crew potrebbe essere in riavvio; riprova.",
       "retry": "Riprova",
       "the_tunnel_looks_connected_but_the_remote_dashbo": "Il tunnel sembra connesso ma la dashboard della crew non si è mai caricata. Potrebbe essere in fase di riavvio — riprova oppure cambia scheda qui sopra.",
@@ -7071,7 +7076,9 @@
       "expand": "Espandi",
       "expand_app": "Espandi l'app",
       "full_screen": "Schermo intero",
-      "open_app_full_screen": "Apri l'app a schermo intero"
+      "open_app_full_screen": "Apri l'app a schermo intero",
+      "relay_load_failed": "Questa app non è stata caricata tramite il relay.",
+      "relay_load_retry": "Riprova"
     },
     "mcpBrowserModal": {
       "retry": "Riprova",

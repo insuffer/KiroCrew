@@ -1,7 +1,9 @@
 // The look-preview frame's fences (utils/lookPreviewBoot.ts). Must stay the
 // very first import: ES modules evaluate in import order, and this has to run
 // before any module -- the base-path shim and the extension root included --
-// touches storage, fetch or a socket.
+// touches storage, fetch or a socket. (A relayed remote pane's opaque-origin
+// stand-ins, lib/opaqueOriginShim.ts, run before even this: the relay injects
+// them as the shell's first classic script, vendor/opaque-origin-shim.js.)
 import './utils/lookPreviewBoot'
 // Base-path transport shims (sub-path builds only) run before any module that
 // could capture `fetch`. A no-op in the stock build. See ./lib/basePath.ts.

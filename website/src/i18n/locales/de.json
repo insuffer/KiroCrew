@@ -6197,7 +6197,12 @@
       "loading_pane": "Bereich wird geladen…",
       "pane_failed_to_load": "Bereich konnte nicht geladen werden",
       "pane_needs_loopback_origin": "Dieser Bereich benötigt eine lokale Dashboard-Adresse",
-      "pane_needs_loopback_origin_how": "Bereiche für entfernte Crews werden nur eingebettet, wenn das Dashboard über localhost geöffnet ist. Öffne das Dashboard dort, um diesen Bereich zu nutzen.",
+      "pane_needs_loopback_origin_how": "Schalte Remote Pane Relay ({{setting}}) in der Konfiguration dieses Dashboards ein, um den Bereich hier zu öffnen, oder öffne das Dashboard auf diesem Rechner.",
+      "relay_pane_expired": "Weiterleitungsverbindung abgelaufen",
+      "relay_pane_expired_how": "Über die Weiterleitung geöffnete Bereiche verbinden sich jede Stunde neu. Neu verbinden lädt diesen Bereich neu, und nicht gesendeter Text geht verloren.",
+      "relay_pane_reconnect": "Neu verbinden",
+      "relay_pane_retry": "Erneut versuchen",
+      "relay_pane_unavailable": "Dieses Dashboard konnte den Bereich der Crew nicht über die Weiterleitung öffnen.",
       "pane_port_unreachable": "Dieser Browser erreicht Port {{port}} nicht. Wahrscheinlich laufen Browser und Gateway auf verschiedenen Rechnern: Leite diesen Port ebenfalls weiter ({{command}}) oder öffne das Dashboard auf dem Gateway-Host. Ist es derselbe Rechner, startet das Dashboard der Crew vielleicht gerade neu; versuche es erneut.",
       "retry": "Wiederholen",
       "the_tunnel_looks_connected_but_the_remote_dashbo": "Der Tunnel scheint verbunden zu sein, aber das Dashboard der Crew wurde nie geladen. Es startet möglicherweise neu — versuche es erneut oder wechsle oben die Tabs.",
@@ -6894,7 +6899,9 @@
       "expand": "Ausklappen",
       "expand_app": "App ausklappen",
       "full_screen": "Vollbild",
-      "open_app_full_screen": "App im Vollbild öffnen"
+      "open_app_full_screen": "App im Vollbild öffnen",
+      "relay_load_failed": "Diese App konnte nicht über das Relay geladen werden.",
+      "relay_load_retry": "Erneut versuchen"
     },
     "mcpBrowserModal": {
       "retry": "Wiederholen",

@@ -6373,7 +6373,12 @@
       "loading_pane": "Chargement du volet…",
       "pane_failed_to_load": "Échec du chargement du volet",
       "pane_needs_loopback_origin": "Ce volet nécessite une adresse de tableau de bord locale",
-      "pane_needs_loopback_origin_how": "Les volets de crew distante ne s’intègrent que lorsque le tableau de bord est ouvert sur localhost. Ouvre le tableau de bord à cet endroit pour utiliser ce volet.",
+      "pane_needs_loopback_origin_how": "Active Remote Pane Relay ({{setting}}) dans la configuration de ce tableau de bord pour ouvrir le volet ici, ou ouvre le tableau de bord sur cette machine.",
+      "relay_pane_expired": "La connexion du relais a expiré",
+      "relay_pane_expired_how": "Les volets ouverts via le relais se reconnectent toutes les heures. Se reconnecter recharge ce volet, et le texte non envoyé est perdu.",
+      "relay_pane_reconnect": "Se reconnecter",
+      "relay_pane_retry": "Réessayer",
+      "relay_pane_unavailable": "Ce tableau de bord n'a pas pu ouvrir le volet de l'équipe via le relais.",
       "pane_port_unreachable": "Ce navigateur ne peut pas joindre le port {{port}}. Le plus probable : le navigateur et la passerelle sont sur des machines différentes. Redirige aussi ce port ({{command}}) ou ouvre le tableau de bord sur l'hôte de la passerelle. S'il s'agit de la même machine, le tableau de bord de la crew redémarre peut-être ; réessaie.",
       "retry": "Réessayer",
       "the_tunnel_looks_connected_but_the_remote_dashbo": "Le tunnel semble connecté, mais le tableau de bord de la crew ne s’est jamais chargé. Il est peut-être en cours de redémarrage — réessaie ou change d’onglet ci-dessus.",
@@ -7071,7 +7076,9 @@
       "expand": "Développer",
       "expand_app": "Développer l'application",
       "full_screen": "Plein écran",
-      "open_app_full_screen": "Ouvrir l'application en plein écran"
+      "open_app_full_screen": "Ouvrir l'application en plein écran",
+      "relay_load_failed": "Cette application n'a pas pu se charger via le relais.",
+      "relay_load_retry": "Réessayer"
     },
     "mcpBrowserModal": {
       "retry": "Réessayer",
