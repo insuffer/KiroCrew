@@ -23,7 +23,7 @@ Instance fields written: ``_active_run_id``, ``_active_tool_calls``,
 Instance fields read: ``_agent_accepts_image``, ``_batch_window``, ``_buffer``,
 ``_copilot_ambiguous_mcp_calls``, ``_copilot_unmatched_titles``, ``_engine_fallback``,
 ``_last_activity``, ``_liveness_oracle``, ``_permission_gate_events``, ``_pid``,
-``_process``, ``_registered_session``, ``_sel_settled_tool_calls``, ``_sent_images``, ``_session_id``,
+``_process``, ``_provider_stderr_errors``, ``_registered_session``, ``_sel_settled_tool_calls``, ``_sent_images``, ``_session_id``,
 ``_session_key``, ``_steer_turn``, ``_turn_clock``, ``_turn_lock``.
 """
 
@@ -79,6 +79,7 @@ from kiro_crew.acp.session_handle_native_children import (
     NATIVE_CHILD_ROSTER_CAP,
     closed_child_sid,
 )
+from kiro_crew.acp.stderr_provider_errors import stale_turn_provider_error
 from kiro_crew.acp.transport_errors import (
     AcpError,
     AcpProcessDied,
@@ -603,6 +604,23 @@ async def _prompt_loop(
                                 evidence,
                             )
                         else:
+                            # A provider failure the adapter only printed on
+                            # stderr is an error, not a completion; the child is
+                            # killed so the retry cold-starts instead of meeting
+                            # the abandoned prompt still in progress.
+                            _provider_error = stale_turn_provider_error(
+                                self._provider_stderr_errors, last_data_ts, _idle_secs
+                            )
+                            if _provider_error is not None:
+                                logger.warning(
+                                    "Stale turn for req %d on session %s ended by a provider "
+                                    "error: %s",
+                                    req_id,
+                                    self._session_key,
+                                    _provider_error,
+                                )
+                                await self._kill_process_ending_leftovers(force=True)
+                                raise _provider_error
                             logger.warning(
                                 "Stale turn detected for req %d on session %s — no data for %.0fs "
                                 "after text was streamed (liveness=%s: %s). Treating as complete.",
