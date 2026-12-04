@@ -493,6 +493,9 @@ from conftest_resets_path_resolver import (  # noqa: E402,F401 -- bound for pyte
     _path_resolver_pool_keeps_its_import_size,
 )
 from conftest_resets_personal_app_ids import _reset_personal_app_ids  # noqa: E402,F401
+from conftest_resets_project_hooks import (  # noqa: E402,F401 -- bound for pytest and importers
+    _reset_project_hook_files_audit,
+)
 from conftest_resets_recall_pool import (  # noqa: E402,F401 -- bound for pytest and importers
     _drop_buffered_recall_uses,
 )

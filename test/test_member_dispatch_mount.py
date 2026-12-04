@@ -913,6 +913,7 @@ class TestRuntimeMemberThreading:
             governance_app=None,
             scope_muted=None,
             prereg_out=None,
+            hook_checkout=None,
         ):
             seen.append(member_dispatch)
             return [{"id": agent}]
@@ -998,6 +999,7 @@ class TestMemberServerJoinsSubtraction:
             governance_app=None,
             scope_muted=None,
             prereg_out=None,
+            hook_checkout=None,
         ):
             seen.append(frozenset(stub_server_names))
             return [{"id": agent}]
@@ -1044,6 +1046,7 @@ class TestMemberServerJoinsSubtraction:
             governance_app=None,
             scope_muted=None,
             prereg_out=None,
+            hook_checkout=None,
         ):
             seen.append(frozenset(stub_server_names))
             return [{"id": agent}]

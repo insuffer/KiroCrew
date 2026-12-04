@@ -56,18 +56,22 @@ class KasProjectHooks(NamedTuple):
 
     #: ``""`` (no notice), ``"off"``, ``"on"`` or ``"kiro_cli"``.
     state: str
-    #: The checkout's agent file the hooks come from.
+    #: Where the hooks come from: the checkout's agent file, ``.kiro/hooks``, or
+    #: both joined by `` and ``.
     path: str = ""
     #: ``(event, command)`` for each hook, as Crew would fire it.
     hooks: tuple[tuple[str, str], ...] = ()
 
 
-def kas_project_hooks_state(agent_id: str, checkout: str | None) -> KasProjectHooks:
+def kas_project_hooks_state(
+    agent_id: str, checkout: str | None, *, hook_files: bool = True
+) -> KasProjectHooks:
     """Whether a KAS session's folder agent carries hooks, whether they run, and which.
 
     ``state`` is ``""`` when *agent_id* is not a project-only agent of *checkout*
     with non-empty ``hooks`` (the user level or a crewmate config declares it, or
-    the folder's spec sets none or cannot be read); else ``"on"`` (the owner turned
+    the folder's spec sets none or cannot be read) and *checkout* has no
+    ``.kiro/hooks/*.json`` hook that would run; else ``"on"`` (the owner turned
     them on in Crew), ``"kiro_cli"`` (they run because kiro-cli trusts the folder),
     or ``"off"``. For the session-start notice, which names the file and lists the
     commands so the owner can read them before turning them on.
@@ -77,24 +81,35 @@ def kas_project_hooks_state(agent_id: str, checkout: str | None) -> KasProjectHo
     # circular import: spec_hooks re-exports this module.
     from kiro_crew.acp.session_mcp import _project_spec_path_for, project_agent_spec
     from kiro_crew.agent_sdk import spec_hooks
+    from kiro_crew.agent_sdk.project_hook_files import listed_project_hook_files
     from kiro_crew.config.paths import spec_dir_for
     from kiro_crew.project_hooks_consent import SOURCE_KIRO_CLI, hooks_enabled
 
-    if not checkout or not agent_spec_absent(spec_dir_for(agent_id), agent_id):
+    if not checkout:
         return KasProjectHooks("")
-    if _live_bot_owns(agent_id):
+    agent_path = ""
+    agent_hooks: tuple[tuple[str, str], ...] = ()
+    if agent_spec_absent(spec_dir_for(agent_id), agent_id) and not _live_bot_owns(agent_id):
+        declared, spec = project_agent_spec(agent_id, checkout)
+        if declared and isinstance(spec, dict) and spec.get("hooks"):
+            path = _project_spec_path_for(agent_id, checkout)
+            agent_path = str(path) if path else ""
+            agent_hooks = tuple(
+                (h.event, h.command) for h in spec_hooks._convert(agent_id, spec)[0]
+            )
+    # The folder's .kiro/hooks files run whichever agent the session runs.
+    # *hook_files* false: the session's harness does not fold them in, so none are listed.
+    listed = listed_project_hook_files(checkout) if hook_files else []
+    files = tuple((h.event, h.command) for h in listed)
+    if not agent_hooks and not files and not agent_path:
         return KasProjectHooks("")
-    declared, spec = project_agent_spec(agent_id, checkout)
-    if not declared or not isinstance(spec, dict) or not spec.get("hooks"):
-        return KasProjectHooks("")
-    path = _project_spec_path_for(agent_id, checkout)
-    listed = tuple((h.event, h.command) for h in spec_hooks._convert(agent_id, spec)[0])
+    both = " and ".join(p for p in (agent_path, ".kiro/hooks" if files else "") if p)
     enabled, source = hooks_enabled(checkout)
     if not enabled:
         state = "off"
     else:
         state = "kiro_cli" if source == SOURCE_KIRO_CLI else "on"
-    return KasProjectHooks(state, str(path) if path else "", listed)
+    return KasProjectHooks(state, both, (*agent_hooks, *files))
 
 
 #: The session-key prefix of a cron turn's session. A scheduled cron turn never runs
@@ -196,7 +211,8 @@ async def person_turn_reprojects(
 ) -> bool:
     """Whether a person's turn re-projects *provider*'s scheduled-kind ``cron:`` batch.
 
-    Only when the folder agent has consented hooks now, or a native sub-agent
+    Only when the folder agent or the folder's ``.kiro/hooks`` files have
+    consented hooks now, or a native sub-agent
     target the batch registered is a folder agent with consented PreToolUse hooks
     now, which a person-kind batch leaves out (a user-level agent of the same name
     never resets; a consented spec that cannot be read re-projects, so the turn
@@ -241,6 +257,11 @@ async def person_turn_reprojects(
         if not agent_id or not isinstance(cwd, str) or not cwd:
             return False
         if _consented(agent_id, cwd).get("hooks"):
+            return True
+        from kiro_crew.agent_sdk.project_hook_files import project_hook_files
+
+        # The folder's own .kiro/hooks files run only on a person-kind batch too.
+        if project_hook_files(cwd):
             return True
         # The rule a person-kind batch leaves a target out by
         # (``kas_subagent_targets._project_target``).

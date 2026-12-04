@@ -1,7 +1,8 @@
-"""Whether a checkout's own agent-spec hooks run in a KAS session, per folder.
+"""Whether a checkout's own hooks run in a KAS session, per folder.
 
 A project-only agent (one ``<folder>/.kiro/agents`` declares and the user level
-does not) carries ``hooks``: commands from a cloned folder. They run only when
+does not) carries ``hooks``, and ``<folder>/.kiro/hooks/*.json`` holds standalone
+hook files: both are commands from a cloned folder. They run only when
 :func:`hooks_enabled` says so for that folder, decided in this order:
 
 1. The owner's own choice in Crew, ``on`` or ``off``. A Crew ``off`` beats
@@ -121,14 +122,24 @@ def _is_fingerprint(value: object) -> bool:
 
 
 #: One ``.kiro/agents`` file as one scan read it: its file name, the agent name it
-#: answers to, and its parsed spec (``None`` when it did not read).
+#: answers to, and its parsed spec (``None`` when it did not read). A standalone
+#: ``.kiro/hooks/*.json`` file is one too: its file is :data:`HOOK_FILE_PREFIX` plus
+#: its name, it answers to no agent (``""``), and its spec is ``{"hooks": ...}``.
 _Scanned = tuple[str, str, dict[str, Any] | None]
+
+#: The prefix of a standalone hook file's entry in a scan. An agent file's entry is
+#: a bare file name, so the two never meet.
+HOOK_FILE_PREFIX = ".kiro/hooks/"
+
+
+def _is_hook_file(entry: _Scanned) -> bool:
+    return entry[0].startswith(HOOK_FILE_PREFIX)
 
 
 def _scan(folder: str) -> list[_Scanned]:
     """Every spec file of *folder*'s ``.kiro/agents``, read ONCE, in the order and by
     the name rule the firing path resolves an agent with (``project_agent_files``,
-    ``project_agent_name``)."""
+    ``project_agent_name``), then its standalone hook files (:func:`_scan_hook_files`)."""
     from kiro_crew.agent_discovery import (
         _project_agent_fallback_name,
         _read_agent_spec,
@@ -144,7 +155,90 @@ def _scan(folder: str) -> list[_Scanned]:
         fallback = _project_agent_fallback_name(path)
         name = (spec_str(spec, "name", fallback) or fallback) if spec is not None else fallback
         scanned.append((path.name, name, spec))
+    scanned.extend(_scan_hook_files(folder))
     return scanned
+
+
+def _scan_hook_files(folder: str) -> list[_Scanned]:
+    """*folder*'s standalone ``.kiro/hooks/*.json`` files, each read ONCE.
+
+    *folder* is a :func:`folder_key` (a resolved directory). Each file is read
+    symlink- and hardlink-safe, and the opened file must lie inside *folder*
+    (``safe_read_file_bytes_nolink``). An entry the scan finds to be a link is
+    skipped, even one inside the checkout, and a ``.kiro/hooks`` that leads out of
+    the checkout is never read. An entry swapped for a link after the scan can be
+    read only when its target is inside the checkout, and the fingerprint binds the
+    hook definitions from that same read, so nothing the owner did not turn on
+    runs. A checkout at
+    HOME, whose ``.kiro/hooks`` is the user's own hooks directory, has none. A file that does not read, or is not a
+    v1 hook document, keeps an entry whose ``hooks`` is not a list: it changes the
+    fingerprint like any other edit, and nothing of it runs. Files past the cap
+    the user loader keeps are named only, so adding one still asks again.
+    """
+    # circular import: spec_hooks reads this module at call time.
+    from kiro_crew.agent_sdk.spec_hooks import _MAX_HOOK_FILE_BYTES, _MAX_HOOK_FILES
+    from kiro_crew.hooks import safe_read_file_bytes_nolink
+
+    hooks_dir = os.path.join(folder, ".kiro", "hooks")
+    names = hook_file_names(folder)
+    if not names:
+        return []
+    scanned: list[_Scanned] = []
+    for index, name in enumerate(names):
+        # Past the cap a file is named only; within it, one that does not read is
+        # marked unread, which fails the consented read closed.
+        hooks: object = {"past_cap": True} if index >= _MAX_HOOK_FILES else {"unread": True}
+        if index < _MAX_HOOK_FILES:
+            raw = None
+            try:
+                raw = safe_read_file_bytes_nolink(
+                    os.path.join(hooks_dir, name),
+                    folder,
+                    max_bytes=_MAX_HOOK_FILE_BYTES,
+                    within_root_is_canonical=True,
+                )
+            except Exception:  # noqa: BLE001 - an unread file runs nothing
+                raw = None
+            if raw is not None:
+                try:
+                    doc = json.loads(raw)
+                except (ValueError, UnicodeDecodeError):
+                    doc = None
+                if isinstance(doc, dict) and isinstance(doc.get("hooks"), list):
+                    hooks = doc["hooks"]
+                else:
+                    hooks = {"invalid": hashlib.sha256(raw).hexdigest()}
+        scanned.append((HOOK_FILE_PREFIX + name, "", {"hooks": hooks}))
+    return scanned
+
+
+def hook_file_names(folder: str) -> list[str]:
+    """The sorted names of *folder*'s ``.kiro/hooks/*.json`` hook files: regular files,
+    never a link (even one inside the checkout). None for a checkout at HOME, whose
+    ``.kiro/hooks`` is the user's own (or was, before the setting moved it)."""
+    hooks_dir = os.path.join(folder, ".kiro", "hooks")
+    try:
+        if os.path.samefile(folder, os.path.expanduser("~")) or _is_user_hooks_dir(hooks_dir):
+            return []
+        return sorted(
+            e.name
+            for e in os.scandir(hooks_dir)
+            if e.name.endswith(".json") and not e.is_symlink() and e.is_file()
+        )
+    except OSError:
+        return []
+
+
+def _is_user_hooks_dir(hooks_dir: str) -> bool:
+    """Whether *hooks_dir* is the directory the user's own hook files load from."""
+    # circular import: spec_hooks reads this module at call time.
+    from kiro_crew.agent_sdk.spec_hooks import _user_hooks_dir
+
+    user = _user_hooks_dir()
+    try:
+        return user is not None and os.path.samefile(hooks_dir, user)
+    except OSError:
+        return False
 
 
 def _digest(scanned: list[_Scanned]) -> str:
@@ -161,7 +255,8 @@ def _digest(scanned: list[_Scanned]) -> str:
 
 
 def hooks_fingerprint(folder: str) -> str:
-    """sha256 of every hook definition *folder*'s ``.kiro/agents`` specs declare.
+    """sha256 of every hook definition *folder*'s ``.kiro/agents`` specs declare,
+    and of each of its ``.kiro/hooks/*.json`` files (:func:`_scan_hook_files`).
 
     An ``on`` is bound to this, not to the path alone: a folder deleted and
     re-created (or re-cloned) at the same path with other hooks gives another
@@ -204,12 +299,15 @@ def _crew_choice(key: str, seen: list[_Scanned] | None) -> str | None:
                 return STALE
             stored = doc.get("hook_fingerprints", {}).get(key)
             if stored is None:
-                doc["hook_fingerprints"] = {**doc.get("hook_fingerprints", {}), key: current}
+                # An ``on`` from before fingerprints was given to the agent files'
+                # hooks only, so it adopts those alone: a folder that also holds
+                # standalone hook files reads as STALE and asks again for them.
+                stored = _digest([s for s in scanned if not _is_hook_file(s)])
+                doc["hook_fingerprints"] = {**doc.get("hook_fingerprints", {}), key: stored}
                 try:
                     _write(doc)
                 except OSError:
                     logger.debug("could not record the project-hooks fingerprint", exc_info=True)
-                stored = current
     except StoreUnreadable:
         logger.warning("project-hooks consent store is unreadable; project hooks stay off")
         return UNREADABLE
@@ -277,8 +375,9 @@ def consented_project_hooks(folder: str, agent_id: str) -> dict[str, Any] | None
     """
     seen: list[_Scanned] = []
     enabled = _enabled(folder, seen)[0]
-    for _file, name, spec in seen:  # first by file stem wins, as the firing resolver
-        if name != agent_id:
+    for entry in seen:  # first by file stem wins, as the firing resolver
+        _file, name, spec = entry
+        if _is_hook_file(entry) or name != agent_id:
             continue
         if spec is None:
             # Raised for a saved "on" even when the unread file made it STALE: an
@@ -288,6 +387,52 @@ def consented_project_hooks(folder: str, agent_id: str) -> dict[str, Any] | None
             return None
         return {"hooks": spec["hooks"]} if "hooks" in spec else {}
     return None
+
+
+#: The ``hooks`` of a hook-file entry whose file did not read.
+_UNREAD = {"unread": True}
+
+
+def _hook_file_documents(scanned: list[_Scanned]) -> list[tuple[str, list[Any]]]:
+    out: list[tuple[str, list[Any]]] = []
+    for entry in scanned:
+        file, _name, spec = entry
+        hooks = spec.get("hooks") if isinstance(spec, dict) else None
+        if _is_hook_file(entry) and isinstance(hooks, list) and hooks:
+            out.append((file[len(HOOK_FILE_PREFIX) :], hooks))
+    return out
+
+
+def project_hook_file_documents(folder: str) -> list[tuple[str, list[Any]]]:
+    """*folder*'s ``.kiro/hooks/*.json`` files as ``(file name, hooks array)``, read
+    as the consent scan reads them, WHETHER OR NOT they may run: for the notice
+    that lists them before the owner chooses. Never a source of hooks to fire."""
+    key = folder_key(folder)
+    return [] if key is None else _hook_file_documents(_scan_hook_files(key))
+
+
+def consented_project_hook_files(folder: str) -> list[tuple[str, list[Any]]]:
+    """*folder*'s standalone ``.kiro/hooks/*.json`` files whose hooks may run.
+
+    ``(file name, hooks array)`` for each file that read as a v1 hook document,
+    taken from the SAME scan the consent was checked against (:func:`_enabled`),
+    so a file rewritten between the check and the use cannot run hooks nobody
+    agreed to. Empty when the folder's hooks are off, or it has no such file. A
+    file that does not read under a yes raises ``ValueError``, so the auto-approve
+    withhold fails toward gating (``kas_agents.pre_tool_hook_matchers``). The
+    same two sources start them as a folder agent's own ``hooks``: the owner's Turn
+    on in Crew, or kiro-cli's trust of the folder.
+    """
+    seen: list[_Scanned] = []
+    enabled = _enabled(folder, seen)[0]
+    if any(
+        _is_hook_file(e) and isinstance(e[2], dict) and e[2].get("hooks") == _UNREAD for e in seen
+    ):
+        # As for an unreadable agent spec under a yes: fail closed, never read as "off".
+        raise ValueError("a project hook file could not be read")
+    if not enabled:
+        return []
+    return _hook_file_documents(seen)
 
 
 def _write(doc: dict[str, Any]) -> None:

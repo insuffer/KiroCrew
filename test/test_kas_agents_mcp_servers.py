@@ -1158,6 +1158,7 @@ class TestRuntimeSuppliesTheStubbedSet:
             governance_app=None,
             scope_muted=None,
             prereg_out=None,
+            hook_checkout=None,
         ):
             seen.append(stub_server_names)
             return [{"id": agent}]
@@ -1189,6 +1190,7 @@ class TestRuntimeSuppliesTheStubbedSet:
             governance_app=None,
             scope_muted=None,
             prereg_out=None,
+            hook_checkout=None,
         ):
             seen.append((session_key, member_dispatch))
             return [{"id": agent}]

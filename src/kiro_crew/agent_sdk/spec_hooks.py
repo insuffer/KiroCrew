@@ -850,26 +850,6 @@ def spec_script_hooks(agent_id: str, spec: dict[str, Any]) -> list[ScriptHook]:
     return list(_convert(agent_id, spec)[0])
 
 
-def project_hook_file_names(project_dir: str | None) -> list[str]:
-    """The sorted names of the checkout's standalone ``<project>/.kiro/hooks/*.json``.
-
-    These files do NOT run in a dashboard KAS session: a project hook is a command
-    from a checkout, gated on the trust verdict Crew cannot read
-    (:func:`kiro_crew.acp.session_mcp._project_mcp_trusted`). This only reports that
-    such files exist, so a session-start notice can say they are withheld rather
-    than let them fail silently -- the same shape as the withheld project spec
-    hooks notice. The names tell a chat a changed file set. Best-effort: any read
-    error answers ``[]`` (no notice) rather than failing the turn.
-    """
-    if not project_dir:
-        return []
-    try:
-        hooks_dir = Path(project_dir) / ".kiro" / "hooks"
-        return sorted(p.name for p in hooks_dir.glob("*.json") if p.is_file())
-    except OSError:
-        return []
-
-
 def _user_hooks_dir() -> Path | None:
     """The directory standalone user hook files are read from, or ``None``.
 
@@ -951,10 +931,9 @@ def user_hook_files() -> list[ScriptHook]:
     crash or timeout does not -- the same as an agent spec's own hooks, which is the
     parity this exists for.
 
-    Only the USER directory is read, symlink- and containment-safe. Project
-    ``<project>/.kiro/hooks/*.json`` are not read here; they stay off on the trust
-    verdict Crew cannot read for a checkout
-    (:func:`kiro_crew.acp.session_mcp._project_mcp_trusted`). The total is bounded
+    Only the USER directory is read, symlink- and containment-safe. A checkout's
+    ``.kiro/hooks/*.json`` run only once its folder is on
+    (:mod:`kiro_crew.agent_sdk.project_hook_files`). The total is bounded
     by :data:`_MAX_SPEC_HOOKS`, the same cap a spec's hooks share.
 
     Each file's conversion is cached by its path and content digest, so an
@@ -1066,8 +1045,11 @@ def _audit_user_file_truncation(snapshot: str, dropped_files: int, hooks_truncat
     _sel_hook_rejected("user_hook_files", "caps", reason)
 
 
-def merge_user_hook_files(provider: object, base_hooks: list[ScriptHook]) -> list[ScriptHook]:
-    """*base_hooks* (the spec's own hooks) plus the user's standalone files, on KAS.
+def merge_user_hook_files(
+    provider: object, base_hooks: list[ScriptHook], checkout: str | None = None
+) -> list[ScriptHook]:
+    """*base_hooks* plus the user's standalone files, and *checkout*'s own
+    ``.kiro/hooks`` files when its choice lets them run, on KAS.
 
     The ONE place every KAS turn -- dashboard, sub-agent and task-runner -- folds
     :func:`user_hook_files` into the hooks it fires, so a user's
@@ -1088,7 +1070,9 @@ def merge_user_hook_files(provider: object, base_hooks: list[ScriptHook]) -> lis
     if capabilities_of(provider).crew_merges_user_hook_files:
         seen = {(h.event, h.command, h.matcher) for h in base_hooks}
         merged = list(base_hooks)
-        for hook in user_hook_files():
+        from kiro_crew.agent_sdk.project_hook_files import project_hook_files
+
+        for hook in [*user_hook_files(), *project_hook_files(checkout)]:
             key = (hook.event, hook.command, hook.matcher)
             if key in seen:
                 continue
@@ -1777,8 +1761,9 @@ async def turn_spec_hooks(
     # only the dashboard chat turn, so a sub-agent or task-runner turn fires them
     # too (and the auto-approve withhold always has a hook to fire). KAS only; the
     # helper returns the spec hooks unchanged off KAS.
+    checkout = kas_hook_checkout(provider) if project_hooks else None  # none when scheduled
     try:
-        hooks = await asyncio.to_thread(merge_user_hook_files, provider, hooks)
+        hooks = await asyncio.to_thread(merge_user_hook_files, provider, hooks, checkout)
     except Exception:  # noqa: BLE001 - a hook-file read must never fail the turn
         logger.debug("user hook files could not be merged for this turn", exc_info=True)
     return TurnSpecHooks(hooks, work_dir, False, True, tuple(lost))
@@ -1862,7 +1847,7 @@ async def hook_projection_stale(
         # A built-in mode with no spec: only the Hooks page's hooks count.
         checkout = kas_hook_checkout(provider) if project_hooks else None
         spec = _agent_spec(agent_id, None, session_key, kas_checkout=checkout)
-        matchers = pre_tool_hook_matchers(agent_id, spec)
+        matchers = pre_tool_hook_matchers(agent_id, spec, checkout=checkout)
         still: set[str] = set()
         for part in parts:
             covered = hook_gated_capabilities(
